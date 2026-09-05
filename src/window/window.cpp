@@ -1,0 +1,74 @@
+#include "window/window.hpp"
+
+namespace mash {
+    std::atomic_bool Window::GLFWContext::existentGLFWContext = false;
+
+    Window::Window(): glfwContext(), window(nullptr), info() {
+
+    }
+
+    Window::Window(CreateInfo info): glfwContext(), window(nullptr), info(info) {
+        createWindow();
+    }
+
+    Window::Window(Window&& other) noexcept {
+        this->window = other.window;
+        this->info = other.info;
+        this->glfwContext = std::move(other.glfwContext);
+
+        other.window = nullptr;
+        other.info = {};
+    }
+
+    void Window::operator=(Window&& other) noexcept {
+        new(this) Window(std::forward<Window&&>(other));
+    }
+
+    Window::~Window() {
+        if (window) {
+            glfwDestroyWindow(window);
+        }
+    }
+
+    void Window::createWindow() {
+        if (info.height < 0 || info.width < 0 ||
+            info.title.empty()) {
+                throw std::invalid_argument("Invalid GLFW window width, height or title");
+            }
+
+        window = glfwCreateWindow(info.width, info.height, info.title.data(), nullptr, nullptr);
+
+        if (window == nullptr) {
+            throw new std::runtime_error("Failed to create GLFW window");
+        }
+    }
+
+
+    Window::GLFWContext::GLFWContext() {
+        initializeGLFWContext();
+    }
+
+    Window::GLFWContext::~GLFWContext() {
+        if(!existentGLFWContext) {
+            return;
+        }
+
+        glfwTerminate();
+
+        existentGLFWContext = false;
+    }
+
+    void Window::GLFWContext::initializeGLFWContext() {
+        if (existentGLFWContext) [[unlikely]] {
+            throw std::runtime_error("GLFW context already initialised, cannot create window");
+        }
+
+        if (glfwInit() == GLFW_FALSE) [[unlikely]] {
+            throw std::runtime_error("Failed to initialise GLFW");
+        }
+
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+
+        existentGLFWContext = true;
+    }
+}
