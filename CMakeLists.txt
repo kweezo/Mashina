@@ -55,5 +55,7 @@ target_include_directories(mashina SYSTEM PRIVATE
   "${FETCHCONTENT_BASE_DIR}/vulkan-headers-src/include"
 )
 
+find_package(Vulkan)
+
 target_include_directories(mashina PUBLIC ${CMAKE_SOURCE_DIR}/include)
-target_link_libraries(mashina glfw VulkanMemoryAllocator)
+target_link_libraries(mashina glfw VulkanMemoryAllocator Vulkan::Vulkan)
