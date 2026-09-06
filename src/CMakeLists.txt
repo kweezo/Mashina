@@ -3,3 +3,4 @@ target_sources(mashina
         main.cpp)
 
 add_subdirectory(window)
+add_subdirectory(core)

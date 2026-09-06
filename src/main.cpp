@@ -1,6 +1,6 @@
 #include <print>
 
-#include "window/window.hpp"
+#include "core/mashina.hpp"
 
 int main() {
     mash::Window::CreateInfo info {
@@ -9,5 +9,6 @@ int main() {
         .title = "bindow"
     };
 
-    mash::Window window = mash::Window(info);
+    mash::Mashina m = mash::Mashina();
+    m.createWindow(info);
 }
