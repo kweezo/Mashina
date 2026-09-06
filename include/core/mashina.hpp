@@ -5,13 +5,16 @@
 namespace mash {
     class Mashina {
         public:
-            Mashina();
+            struct MashinaInfo {
+                Window::CreateInfo& windowInfo;
+            };
+
+            Mashina(MashinaInfo& info);
 
             Mashina(Mashina&) = delete;
             Mashina(Mashina&&) = delete; // TODO, can/should it be moved
-
-            void createWindow(Window::CreateInfo info);
         private:
+
             Window window;
     };
 }
