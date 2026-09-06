@@ -1,9 +1,9 @@
 #pragma once
 
 #include <atomic>
-#include <memory>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 #include <GLFW/glfw3.h>
 
@@ -24,6 +24,8 @@ namespace mash {
             void operator=(Window&&) noexcept;
 
             ~Window();
+
+            std::vector<std::string_view> getRequiredInstanceExtensions();
 
         private:
             // A wrapper to handle the lifetime of GLFW, created purely to help stick to RAII in case
@@ -47,7 +49,7 @@ namespace mash {
 
                     ~GLFWContext();
 
-                    bool contextOwner() const;
+                    bool isContextOwner() const;
 
                     static std::atomic_bool existentGLFWContext;
                 private:

@@ -43,6 +43,24 @@ namespace mash {
         }
     }
 
+    std::vector<std::string_view> Window::getRequiredInstanceExtensions() {
+        if (!glfwContext.isContextOwner()) [[unlikely]] {
+            throw std::runtime_error("Tried to get required extensions from uninitialised window");
+        }
+
+        uint32_t extensionCount = 0;
+        const char** extensions = glfwGetRequiredInstanceExtensions(&extensionCount);
+
+        std::vector<std::string_view> extensionVec;
+        extensionVec.reserve(extensionCount);
+
+        for (uint32_t i = 0; i < extensionCount; i++) {
+            extensionVec.emplace_back(extensions[i]);
+        }
+
+        return extensionVec;
+    }
+
 
     Window::GLFWContext::GLFWContext(bool initialized) {
         if(initialized) {
@@ -83,5 +101,9 @@ namespace mash {
 
         existentGLFWContext = true;
         ownsLock = true;
+    }
+
+    bool Window::GLFWContext::isContextOwner() const {
+        return ownsLock;
     }
 }

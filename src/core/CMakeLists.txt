@@ -1,3 +1,5 @@
 target_sources(mashina
     PRIVATE
-        mashina.cpp)
+        mashina.cpp
+        instance/instance.cpp
+        instance/instance_extension_manager.cpp)
