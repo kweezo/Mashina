@@ -7,7 +7,7 @@ namespace mash {
 
     }
 
-    Window::Window(CreateInfo info): glfwContext(true), window(nullptr), info(info) {
+    Window::Window(CreateInfo& info): glfwContext(true), window(nullptr), info(info) {
         createWindow();
     }
 
@@ -34,7 +34,7 @@ namespace mash {
         if (info.height < 0 || info.width < 0 ||
             info.title.empty()) {
                 throw std::invalid_argument("Invalid GLFW window width, height or title");
-            }
+        }
 
         window = glfwCreateWindow(info.width, info.height, info.title.data(), nullptr, nullptr);
 

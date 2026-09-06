@@ -16,7 +16,7 @@ namespace mash {
             };
 
             Window();
-            Window(CreateInfo info);
+            Window(CreateInfo& info);
 
             Window(Window&) = delete;
 
@@ -47,7 +47,7 @@ namespace mash {
 
                     ~GLFWContext();
 
-                    bool contextOwner();
+                    bool contextOwner() const;
 
                     static std::atomic_bool existentGLFWContext;
                 private:
