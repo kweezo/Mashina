@@ -37,18 +37,23 @@ namespace mash {
                     // happen even if the window's default constructor is invoked (i.e. nothing *should happen*)
                     // but unless it arises as an actual issue I'll leave it as be as the performance impact and
                     // implications are so far nonexistent
-                    GLFWContext();
+                    GLFWContext() = default;
+                    GLFWContext(bool initialize);
 
                     GLFWContext(GLFWContext&) = delete;
 
-                    GLFWContext(GLFWContext&&) = default;
-                    GLFWContext& operator=(GLFWContext&&) = default;
+                    GLFWContext(GLFWContext&&);
+                    void operator=(GLFWContext&&);
 
                     ~GLFWContext();
+
+                    bool contextOwner();
 
                     static std::atomic_bool existentGLFWContext;
                 private:
                     void initializeGLFWContext();
+
+                    bool ownsLock;
             };
 
             void createWindow();

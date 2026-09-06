@@ -7,7 +7,7 @@ namespace mash {
 
     }
 
-    Window::Window(CreateInfo info): glfwContext(), window(nullptr), info(info) {
+    Window::Window(CreateInfo info): glfwContext(true), window(nullptr), info(info) {
         createWindow();
     }
 
@@ -44,12 +44,24 @@ namespace mash {
     }
 
 
-    Window::GLFWContext::GLFWContext() {
-        initializeGLFWContext();
+    Window::GLFWContext::GLFWContext(bool initialized) {
+        if(initialized) {
+            initializeGLFWContext();
+        }
+    }
+
+    Window::GLFWContext::GLFWContext(GLFWContext&& other) {
+        this->ownsLock = other.ownsLock;
+
+        other.ownsLock = false;
+    }
+
+    void Window::GLFWContext::operator=(GLFWContext&& other) {
+        new(this) GLFWContext(std::forward<GLFWContext&&>(other));
     }
 
     Window::GLFWContext::~GLFWContext() {
-        if(!existentGLFWContext) {
+        if(!ownsLock) {
             return;
         }
 
@@ -70,5 +82,6 @@ namespace mash {
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
         existentGLFWContext = true;
+        ownsLock = true;
     }
 }
