@@ -27,12 +27,35 @@ namespace mash::vk {
                     std::vector<std::string> supportedExtensions;
             };
 
+            class LayerManager {
+                public:
+                    struct CreateInfo {
+                        bool enableValidation;
+                    };
+
+                    LayerManager() = default;
+                    LayerManager(const CreateInfo& info);
+
+                    std::vector<std::string> getSupportedLayers() const;
+
+                private:
+                    void findSupportedLayers(const CreateInfo& info);
+
+                    std::vector<std::string> supportedLayers;
+
+                    static constexpr std::string_view BASE_VALIDATION_LAYER_NAME = "VK_LAYER_KHRONOS_validation";
+            };
+
             struct CreateInfo {
-                ExtensionManager extensionManager;
+                ExtensionManager& extensionManager;
+                LayerManager& layerManager;
+
+                // pNext member of VkInstanceCreateInfo
+                void* pNext;
             };
 
             Instance();
-            Instance(CreateInfo& info);
+            Instance(const CreateInfo& info);
 
             Instance(Instance&) = delete;
 
@@ -43,7 +66,7 @@ namespace mash::vk {
 
             ~Instance();
         private:
-            void createVkInstance(const ExtensionManager& extensionManager);
+            void createVkInstance(const CreateInfo& extensionManager);
 
             VkInstance vkInstance;
 
