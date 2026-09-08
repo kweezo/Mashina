@@ -5,4 +5,7 @@ target_sources(mashina
         instance/instance_extension_manager.cpp
         instance/instance_layer_manager.cpp
         debug/debug_messenger.cpp
+        device/physical_device.cpp
+        device/device.cpp
+        device/queue_manager.cpp
         )

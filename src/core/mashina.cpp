@@ -3,6 +3,8 @@
 namespace mash {
     Mashina::Mashina(CreateInfo& info): window(info.windowInfo), instance() {
         createInstance();
+        createDebugMessenger();
+        createDevice();
     }
 
     // TODO move the vulkan shit into a vulkan core class or something, ts too much
@@ -38,5 +40,21 @@ namespace mash {
         };
 
         debugMessenger = vk::DebugMessenger(messengerInfo);
+    }
+
+    void Mashina::createDevice() {
+        vk::PhysicalDevice::CreateInfo physicalDeviceInfo {
+            .instance = instance,
+            .minimumAPIVersion = VK_MAKE_API_VERSION(0, 1, 4, 0)
+        };
+
+        physicalDevice = vk::PhysicalDevice(physicalDeviceInfo);
+
+        vk::Device::CreateInfo deviceInfo {
+            .instance = instance,
+            .physicalDevice = physicalDevice
+        };
+
+        device = vk::Device(deviceInfo);
     }
 }
