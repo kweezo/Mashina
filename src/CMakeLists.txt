@@ -4,3 +4,4 @@ target_sources(mashina
 
 add_subdirectory(window)
 add_subdirectory(core)
+add_subdirectory(concurrency)
