@@ -65,10 +65,16 @@ namespace mash::vk {
             operator VkInstance() const;
 
             ~Instance();
+
+            const ExtensionManager& getExtensionManager() const;
+            const LayerManager& getLayerManager() const;
         private:
-            void createVkInstance(const CreateInfo& extensionManager);
+            void createVkInstance(const CreateInfo& info);
 
             VkInstance vkInstance;
+
+            ExtensionManager extensionManager;
+            LayerManager layerManager;
 
     };
 }
