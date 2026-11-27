@@ -50,6 +50,8 @@ namespace mash::vk {
                 ExtensionManager& extensionManager;
                 LayerManager& layerManager;
 
+                uint32_t apiVersion;
+
                 // pNext member of VkInstanceCreateInfo
                 void* pNext;
             };

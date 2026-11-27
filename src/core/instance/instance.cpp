@@ -11,7 +11,7 @@ namespace mash::vk {
     }
 
     Instance::Instance(const CreateInfo& info):
-     vkInstance(), extensionManager(info.extensionManager), layerManager(layerManager) {
+     vkInstance(), extensionManager(info.extensionManager), layerManager(info.layerManager) {
         createVkInstance(info);
     }
 
@@ -56,12 +56,18 @@ namespace mash::vk {
             std::views::transform([](const std::string& layer) { return layer.c_str(); })
         );
 
+        VkApplicationInfo appInfo{};
+        appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+        appInfo.apiVersion = info.apiVersion;
+
 
         instanceInfo.enabledExtensionCount = supportedExtensionsCString.size();
         instanceInfo.ppEnabledExtensionNames = supportedExtensionsCString.data();
 
         instanceInfo.enabledLayerCount = supportedLayersCString.size();
         instanceInfo.ppEnabledLayerNames = supportedLayersCString.data();
+
+        instanceInfo.pApplicationInfo = &appInfo;
 
         instanceInfo.pNext = info.pNext;
 

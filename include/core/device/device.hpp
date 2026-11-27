@@ -34,7 +34,14 @@ namespace mash::vk {
                 void retrieveQueues(const Device& device);
 
                 CreateInfoGroup getQueueCreateInfos();
+
+                uint32_t getQeueueFamilyIndex(VkQueueFlags flags);
+                const std::span<VkQueue> getQueueFamilyQueues(VkQueueFlags flags);
+                
             private:
+
+                QueueGroup& getQueueGroup(VkQueueFlags flags);
+
                 void selectQueues(CreateInfo& info);
                 void retrieveQueuesForGroup(QueueGroup& group, const Device& device);
 
@@ -48,6 +55,8 @@ namespace mash::vk {
         };
 
         public:
+            static constexpr size_t PRIMARY_QUEUE_INDEX = 0;
+
             struct CreateInfo {
                 Instance& instance;
                 PhysicalDevice& physicalDevice;
@@ -64,6 +73,9 @@ namespace mash::vk {
             ~Device();
 
             operator VkDevice() const;
+
+            uint32_t getQeueueFamilyIndex(VkQueueFlags flags);
+            std::span<VkQueue> getQueueFamilyQueues(VkQueueFlags flags);
         private:
             void createDevice(CreateInfo& info);
 

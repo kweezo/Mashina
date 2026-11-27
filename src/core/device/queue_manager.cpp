@@ -86,4 +86,29 @@ namespace mash::vk {
             vkGetDeviceQueue(device, group.queueFamilyIndex, i, &group.queues[i]);
         }
     }
+
+    Device::QueueManager::QueueGroup& Device::QueueManager::getQueueGroup(VkQueueFlags flags) {
+        // too many if statements, but imo the flow here is clear enough
+        if (flags & VK_QUEUE_GRAPHICS_BIT) {
+            return graphicsQueueGroup;
+        } else if (flags & VK_QUEUE_TRANSFER_BIT) {
+
+            if (transferQueueGroup.has_value()) {
+                return transferQueueGroup.value();
+            } else {
+                return graphicsQueueGroup;
+            }
+
+        } else {
+            throw std::runtime_error("Invalid queue flags, unable to fetch queue group");
+        }
+    }
+
+    uint32_t Device::QueueManager::getQeueueFamilyIndex(VkQueueFlags flags) {
+        return getQueueGroup(flags).queueFamilyIndex;
+    }
+
+    const std::span<VkQueue> Device::QueueManager::getQueueFamilyQueues(VkQueueFlags flags) {
+        return std::span<VkQueue>(getQueueGroup(flags).queues);
+    }
 }

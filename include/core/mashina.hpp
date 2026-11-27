@@ -1,10 +1,7 @@
 #pragma once
 
 #include "window/window.hpp"
-#include "core/instance/instance.hpp"
-#include "core/device/physical_device.hpp"
-#include "core/device/device.hpp"
-#include "core/debug/debug_messenger.hpp"
+#include "core/core.hpp"
 
 namespace mash {
     class Mashina {
@@ -17,16 +14,10 @@ namespace mash {
 
             Mashina(Mashina&) = delete;
             Mashina(Mashina&&) = delete; // IS NOT ALLOWED TO MOVE
+
+            vk::Core& getCore();
         private:
             Window window;
-            vk::Instance instance;
-            vk::DebugMessenger debugMessenger;
-
-            vk::PhysicalDevice physicalDevice;
-            vk::Device device;
-
-            void createInstance();
-            void createDebugMessenger();
-            void createDevice();
+            vk::Core core;
     };
 }

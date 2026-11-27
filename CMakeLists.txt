@@ -8,9 +8,9 @@ project(mashina
 )
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
-
-set(CMAKE_CXX_STANDARD 26)
+#set(CMAKE_CXX_STANDARD 29)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+
 
 option(debug "Build with debug flags" OFF)
 
@@ -59,3 +59,6 @@ find_package(Vulkan)
 
 target_include_directories(mashina PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(mashina glfw VulkanMemoryAllocator Vulkan::Vulkan)
+target_compile_options(mashina PUBLIC -freflection -Wsfinae-incomplete=2 -Werror -std=c++29 -fconcepts-diagnostics-depth=2)
+# yes really, cpp29 its for https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p2287r6.html
+# because MY GOD how is this only now a thing

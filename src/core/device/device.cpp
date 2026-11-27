@@ -49,6 +49,14 @@ namespace mash::vk {
         );
     }
 
+    uint32_t Device::getQeueueFamilyIndex(VkQueueFlags flags) {
+        return queueManager.getQeueueFamilyIndex(flags);
+    }
+
+    std::span<VkQueue> Device::getQueueFamilyQueues(VkQueueFlags flags) {
+        return queueManager.getQueueFamilyQueues(flags);
+    }
+
     Device::operator VkDevice() const {
         return vkDevice;
     }

@@ -8,4 +8,9 @@ target_sources(mashina
         device/physical_device.cpp
         device/device.cpp
         device/queue_manager.cpp
+        command_buffer/command_buffer.cpp
+        command_buffer/command_pool.cpp
+        sync/fence.cpp
+        sync/semaphore.cpp
+        core.cpp
         )

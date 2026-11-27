@@ -22,6 +22,7 @@ namespace mash::vk {
                 Device& device;
                 PhysicalDevice& physicalDevice;
                 uint32_t vulkanAPIVersion;
+                std::span<std::string_view> enabledExtensions;
             };
 
             Allocator() = default;
@@ -34,19 +35,24 @@ namespace mash::vk {
 
             ~Allocator();
 
-#include "allocator.tpp"
+            static constexpr std::vector<std::string_view> getPreferredExtensions();
+            VmaAllocator getAllocator() const;
 
         private:
-            void createAllocator(CreateInfo& info);
+            void createAllocator(const CreateInfo& info);
+
+            VmaAllocatorCreateFlags extensionsToFlag(const std::span<std::string_view> loadedExtensions) const;
+            static consteval std::span<const char* const> getPreferredExtensionsInternal();
 
             std::optional<VmaAllocator> vmaAllocator;
 
             struct VmaExtensions {
                 struct Extension {
                     const char* name; // can't use string_view because it has to be a structural type, fuck my chud life
-                    int flag;
+                    VmaAllocatorCreateFlagBits flag;
                 };
 
+#ifndef __INTELLISENSE__
                 
                 //this genuinely makes me want to end my life
                 static constexpr Extension DEDICATED_ALLOCATION = {std::define_static_string("VK_KHR_dedicated_allocation"), VMA_ALLOCATOR_CREATE_KHR_DEDICATED_ALLOCATION_BIT};
@@ -55,6 +61,11 @@ namespace mash::vk {
                 static constexpr Extension MAINTENANCE5 = {std::define_static_string("VK_KHR_maintenance5"), VMA_ALLOCATOR_CREATE_KHR_MAINTENANCE5_BIT};
                 static constexpr Extension MEMORY_BUDGET = {std::define_static_string("VK_EXT_memory_budget"), 	VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT};
                 static constexpr Extension MEMORY_PRIORITY = {std::define_static_string("VK_EXT_memory_priority"), VMA_ALLOCATOR_CREATE_EXT_MEMORY_PRIORITY_BIT};
+
+#endif
+
             };
     };
+
+    #include "allocator.tpp"
 }

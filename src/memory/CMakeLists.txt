@@ -1,3 +1,6 @@
 target_sources(mashina
     PRIVATE
-        allocator/allocator.cpp)
+        allocator/allocator.cpp
+        allocation/allocation.cpp
+        allocation/allocation_loader.cpp
+        allocation/buffer/buffer.cpp)
