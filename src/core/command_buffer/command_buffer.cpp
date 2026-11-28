@@ -13,9 +13,11 @@ namespace mash::vk {
     CommandBuffer::CommandBuffer(CommandBuffer&& other) {
         this->vkCommandBuffer = other.vkCommandBuffer;
         this->vkDevice = other.vkDevice;
+        this->vkCommandPool = other.vkCommandPool;
 
         other.vkCommandBuffer = VK_NULL_HANDLE;
         other.vkDevice = VK_NULL_HANDLE;
+        other.vkCommandPool = VK_NULL_HANDLE;
     }
 
     void CommandBuffer::operator=(CommandBuffer&& other) {

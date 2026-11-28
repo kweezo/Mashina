@@ -53,17 +53,32 @@ int main() {
     mash::vk::AllocationLoader loader = mash::vk::AllocationLoader(loaderInfo);
 
     std::vector<uint8_t> data = {1, 2, 3, 4};
+    std::vector<uint8_t> data1 = {0, 0, 0, 0};
 
     mash::vk::Buffer::CreateInfo info = {
         {
-            .priority = mash::vk::Allocation::Priority::IMMEDIATE,
-            .memType = mash::vk::Allocation::Flags::SEQ_WRITE,
+            .memType = mash::vk::Allocation::Flags::DEVICE_LOCAL,
             .data = data,
         },
-        .usageFlags = VK_BUFFER_USAGE_TRANSFER_SRC_BIT
-    };
-    mash::vk::Buffer buff = loader.createAllocation(info, nullptr);
 
+#ifndef __INTELLISENSE__
+        .usageFlags = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+#endif
+    };
+
+    mash::vk::Buffer buff1 = loader.createAllocation(info, nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
+
+    info.memType = mash::vk::Allocation::Flags::HOST_LOCAL | mash::vk::Allocation::Flags::RANDOM_ACCESS;
+    info.data = data1;
+    mash::vk::Buffer buff2 = loader.createAllocation(info, nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
+
+    loader.bufferToBufferCopy(buff1, buff2, {.srcOffset=0, .dstOffset=0, .size=4},
+         nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
+         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+    uint8_t* chars = reinterpret_cast<uint8_t*>(buff2.mapMem());
+    std::println("{} {} {} {}", (int)chars[0], (int)chars[1], (int)chars[2], (int)chars[3]);
+    buff2.unmapMem();
     /*
     mash::Task task = mash::Task(taskInfo);
     mash::Task task1 = mash::Task(taskInfo1);

@@ -24,16 +24,20 @@ namespace mash::vk {
         struct LoadJob {
             const Allocation* allocation;
 
-            size_t size;
-            size_t stagingBufferSrcOffset;
+            VkBufferCopy region;
             
-            StagingBufferHandle stagingBufferHandle;
+            union {
+                StagingBufferHandle stagingBufferHandle;
+                VkBuffer rawHandle;
+            } srcBuffer;
+            bool userSrcBuffer;
+
             VkSemaphore semaphoreHandle;
         };
 
         struct StagingBuffer {
             Buffer buffer;
-            mutable std::array<LoadJob, BATCH_SIZE> loadJobs;
+            mutable std::inplace_vector<LoadJob, BATCH_SIZE> loadJobs;
             mutable size_t reservedSpace;
 
             inline StagingBufferHandle getHandle() const {
@@ -57,11 +61,12 @@ namespace mash::vk {
                 return a.buffer.getSize() < b;
             }
 
-            bool operator()(const size_t a, const StagingBuffer& b) const { return a < b.buffer.getSize(); } };
+            bool operator()(const size_t a, const StagingBuffer& b) const { return a < b.buffer.getSize(); }
+        };
 
         struct BatchData {
             AllocationLoader* allocationLoader;
-            std::array<LoadJob, BATCH_SIZE> jobs;
+            std::inplace_vector<LoadJob, BATCH_SIZE> jobs;
         };
 
         struct TransferCommandBuffer {
@@ -77,6 +82,20 @@ namespace mash::vk {
         };
 
         public:
+            /* The options respresent:
+            * IMMEDIATE: Make the buffer available ASAP
+            * NORMAL: Wait a bit for other buffers so they can be batched together (1 frame?)
+            * LAZY: lazy, but immediately loaded on request without batching
+            * Note that if the buffer is host visible this doesn't do anything
+            */
+            enum class Priority {
+                IMMEDIATE,
+                NORMAL,
+                LAZY
+            };
+
+
+
             struct CreateInfo {
                 Instance& instance;
                 PhysicalDevice& physicalDevice;
@@ -92,21 +111,24 @@ namespace mash::vk {
             ~AllocationLoader();
 
             template<class T>
-            T::parent createAllocation(const T& info, const Semaphore* semaphore);
+            T::parent createAllocation(const T& info, const Semaphore* semaphore, Priority priority);
 
-            void updateAllocation(const Allocation& allocation, std::span<uint8_t> data, const Semaphore* semaphore);
+            void updateAllocation(const Allocation& allocation, std::span<uint8_t> data,
+                const Semaphore* semaphore, Priority priority);
             bool isAllocationReady(const Allocation& allocation) const;
+            void bufferToBufferCopy(const Buffer& src, const Buffer& dst,
+                 VkBufferCopy region, Semaphore* semaphore, Priority priority);
 
         private:
             typedef std::chrono::time_point<std::chrono::system_clock> time_point_sysclk_t;
 
             std::set<StagingBuffer>::iterator addStagingBuff(std::span<uint8_t> data);
 
-            void addJobToQueue(const StagingBuffer& stagingBuffer, const LoadJob& job);
+            void addJobToQueue(const LoadJob& job, bool flush);
     	    void processJobQueue();
 
             static void processBatchWrapper(void* data);
-            void processBatch(std::array<LoadJob, BATCH_SIZE> jobs);
+            void processBatch(std::inplace_vector<LoadJob, BATCH_SIZE> jobs);
 
             typedef std::pair<std::set<TransferCommandBuffer>::iterator, std::unique_lock<std::mutex>> TransferCmdBufLockPair;
             TransferCmdBufLockPair addTransferCommandBuffer();
@@ -122,7 +144,7 @@ namespace mash::vk {
 
             std::set<StagingBuffer, StagingBufferComparator> stagingBuffers;
 
-            std::mutex transferCommandBuffersSetMutex;
+            std::recursive_mutex transferCommandBuffersSetMutex;
             std::set<TransferCommandBuffer> transferCommandBuffers;
 
             time_point_sysclk_t queueWaitTime;

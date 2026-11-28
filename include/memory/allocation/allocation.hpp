@@ -14,33 +14,18 @@ namespace mash::vk {
         friend class AllocationLoader;
 
         public:
-
-            /* The options respresent:
-            * IMMEDIATE: Make the buffer available ASAP
-            * NORMAL: Wait a bit for other buffers so they can be batched together (1 frame?)
-            * LAZY: lazy, but immediately loaded on request without batching
-            * Note that if the buffer is host visible this doesn't do anything
-            */
-            enum class Priority {
-                IMMEDIATE,
-                NORMAL,
-                LAZY
-            };
-
             //This is a bit messy and bit mixed up,
             // it could be 2 enums but to an outside user its all the same
             // but 
             enum class Flags : uint32_t {
                 HOST_LOCAL = 0b1,
-                HOST_VISIBLE = 0b10,
+                DEVICE_LOCAL = 0b10,
                 SEQ_WRITE = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
                 RANDOM_ACCESS = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
             };
 
             template<class T>
             struct CreateInfo {
-                Priority priority;
-
                 Flags memType;
 
                 std::span<uint8_t> data;
@@ -65,19 +50,19 @@ namespace mash::vk {
             Allocation(Allocation&&);
 
             size_t getSize() const;
-            Priority getPriority() const;
             size_t getOffset() const;
 
-            bool isHostCoherent();
+            bool isHostVisible();
+
+            inline void* mapMem();
+            inline void unmapMem();
 
             virtual Type getType() const = 0;
             virtual RawHandle getRawHandle() const = 0;
         protected:
             template<class T>
-            Allocation(const CreateInfo<T>& info);
+            Allocation(const CreateInfo<T>& info, const Allocator& allocator);
 
-            inline void* mapMem();
-            inline void unmapMem();
 
             template<typename T>
             VmaAllocationCreateInfo getAllocationCreateInfo(const CreateInfo<T>& info);

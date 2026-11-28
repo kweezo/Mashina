@@ -17,7 +17,8 @@ namespace mash::vk {
 
     }
 
-    void AllocationLoader::updateAllocation(const Allocation& allocation, std::span<uint8_t> data, const Semaphore* semaphore) {
+    void AllocationLoader::updateAllocation(const Allocation& allocation, std::span<uint8_t> data,
+        const Semaphore* semaphore, Priority priority) {
         std::set<StagingBuffer>::iterator it = stagingBuffers.upper_bound(allocation.getSize());
         while(it != stagingBuffers.end()) {
             if (it->buffer.getSize() - it->reservedSpace < data.size()) {
@@ -30,19 +31,48 @@ namespace mash::vk {
             it = addStagingBuff(data);
         }
 
+        VkSemaphore semaphoreHandle = VK_NULL_HANDLE;
+        if (semaphore) {
+            semaphoreHandle = *semaphore;
+        }
+
         LoadJob job = {
             .allocation = &allocation,
-            .size = data.size(),
-            .stagingBufferSrcOffset = it->reservedSpace,
-            .stagingBufferHandle = it->getHandle(),
-            .semaphoreHandle = *semaphore
+            .region = {
+                    .srcOffset = 0,
+                    .dstOffset = it->reservedSpace,
+                    .size = data.size()
+                },
+            .srcBuffer = { .stagingBufferHandle = it->getHandle() },
+            .userSrcBuffer = false,
+            .semaphoreHandle = semaphoreHandle
         };
 
-        addJobToQueue(*it, job);
+        bool flush = priority == Priority::IMMEDIATE;
+
+        it->reservedSpace += job.region.size;
+        addJobToQueue(job, flush);
     }
 
-    void AllocationLoader::addJobToQueue(const StagingBuffer& stagingBuffer, const LoadJob& job) {
-        stagingBuffer.reservedSpace += job.size;
+    void AllocationLoader::bufferToBufferCopy(const Buffer& src, const Buffer& dst, VkBufferCopy region,
+         Semaphore* semaphore, Priority priority) {
+        VkSemaphore semaphoreHandle = VK_NULL_HANDLE;
+        if (semaphore) {
+            semaphoreHandle = *semaphore;
+        }
+
+        LoadJob job = {
+            .allocation = &dst,
+            .region = region,
+            .srcBuffer = { .rawHandle = src.getRawHandle().buffer },
+            .userSrcBuffer = true,
+            .semaphoreHandle = semaphoreHandle
+        };
+
+        addJobToQueue(job, priority == Priority::IMMEDIATE);
+    }
+
+    void AllocationLoader::addJobToQueue(const LoadJob& job, bool flush) {
 
         if(currentJobQueue.empty()) {
 	    	queueWaitTime = std::chrono::system_clock::now();
@@ -50,16 +80,15 @@ namespace mash::vk {
 
         currentJobQueue.emplace_back(job);
 
-	    if (currentJobQueue.size() == BATCH_SIZE) {
-        
+	    if (currentJobQueue.size() == BATCH_SIZE || flush) {
+            processJobQueue();
 	    }
     }
 
     std::set<AllocationLoader::StagingBuffer>::iterator AllocationLoader::addStagingBuff(std::span<uint8_t> data) {
         Buffer::CreateInfo bufferInfo = {
             {
-                .priority = Allocation::Priority::IMMEDIATE,
-                .memType = Allocation::Flags::HOST_VISIBLE,
+                .memType = Allocation::Flags::SEQ_WRITE | Allocation::Flags::HOST_LOCAL, // TODO ensure seq_write is enforced
                 .data = data
             },
             .usageFlags = VK_BUFFER_USAGE_TRANSFER_SRC_BIT
@@ -74,49 +103,63 @@ namespace mash::vk {
 
     void AllocationLoader::processJobQueue() {
 
+        BatchData batchData = {
+            .allocationLoader = this,
+            .jobs = std::inplace_vector<LoadJob, BATCH_SIZE>(currentJobQueue)
+        };
+
+        currentJobQueue.clear();
+
 	    Task::CreateInfo taskInfo = {
-	        .type = Task::Type::PERSISTENT,
-	        .name = "bufferCopyBatch-T" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count())
+	        .type = Task::Type::ONESHOT,
+	        .name = "bufferCopyBatch-T" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()),
+            .func = std::bind(AllocationLoader::processBatchWrapper, std::placeholders::_1),
+            // as much as it pains me to violate RAII I can't think of a clean alternative
+            // hopefully mitigated by me immediately tying it to an object in processBatchWrapper
+            .userDat = new BatchData(batchData),
 	    };
 
-    }
+        Task task(taskInfo);
 
-    void AllocationLoader::processBatchWrapper(void* data) {
-        BatchData batchData = *reinterpret_cast<BatchData*>(data);
-
-        std::bind(&AllocationLoader::processBatch, batchData.allocationLoader, batchData.jobs)();
-
+        orchestrator.addTask(task);
     }
 
     const AllocationLoader::TransferCommandBuffer& AllocationLoader::getTransferCommandBuffer() {
         std::unique_lock lock(transferCommandBuffersSetMutex);
+        std::unique_lock<std::mutex> commandBufferLock = {};
 
         const TransferCommandBuffer* workingCommandBuffer = nullptr;
 
         for (const TransferCommandBuffer& commandBuffer : transferCommandBuffers) {
-            if (commandBuffer.useMutex.try_lock()) {
+            commandBufferLock = std::unique_lock<std::mutex>(commandBuffer.useMutex, std::try_to_lock);
+            if (lock.owns_lock()) {
                 workingCommandBuffer = &commandBuffer;
                 break;
             }
-
         }
 
         if (workingCommandBuffer == nullptr) {
             TransferCmdBufLockPair pair = addTransferCommandBuffer();
 
-            lock = std::move(pair.second);
+            commandBufferLock = std::move(pair.second);
             workingCommandBuffer = &(*pair.first);
         }
 
         return *workingCommandBuffer;
     }
 
-    void AllocationLoader::processBatch(std::array<LoadJob, BATCH_SIZE> jobs) {
+    void AllocationLoader::processBatchWrapper(void* data) {
+        std::shared_ptr<BatchData> batchData((BatchData*)data); // to ensure proper destruction cause we allocate
+        // it all nilly willy
+        std::bind(&AllocationLoader::processBatch, batchData->allocationLoader, batchData->jobs)();
+    }
+
+    void AllocationLoader::processBatch(std::inplace_vector<LoadJob, BATCH_SIZE> jobs) {
 
         const AllocationLoader::TransferCommandBuffer& commandBuffer = getTransferCommandBuffer();
         commandBuffer.commandBuffer.begin(0);
 
-        std::vector<VkSemaphore> signalSemaphores = {};
+        std::vector<VkSemaphore> signalSemaphores = {}; // TODO USE INPLACE VECTOR RETARD
         signalSemaphores.reserve(jobs.size());
 
         for (const LoadJob& job : jobs) {
@@ -125,18 +168,19 @@ namespace mash::vk {
             }
 
             if(job.allocation->getType() == Allocation::Type::BUFFER) {
-                VkBufferCopy region = {
-                    .srcOffset = job.stagingBufferSrcOffset,
-                    .dstOffset = job.allocation->getOffset(),
-                    .size = job.size
-                };
+                VkBuffer srcHandle = VK_NULL_HANDLE;
+                if (job.userSrcBuffer) {
+                    srcHandle = job.srcBuffer.rawHandle;
+                } else {
+                    srcHandle = (*stagingBuffers.find(job.srcBuffer.stagingBufferHandle)).buffer.getRawHandle().buffer;
+                }
 
                 vkCmdCopyBuffer(
                     commandBuffer.commandBuffer,
-                    (*stagingBuffers.find(job.stagingBufferHandle)).buffer.vkBuffer,
+                    srcHandle,
                     job.allocation->getRawHandle().buffer,
                     1,
-                    &region
+                    &job.region
                 );
 
             } else {
@@ -154,7 +198,7 @@ namespace mash::vk {
         commandBuffer.commandBuffer.end();
 
         VkCommandBuffer commandBufferHandle = commandBuffer.commandBuffer;
-        VkQueue queue = transferQueues[nextTransferQueueIndex++];
+        VkQueue queue = transferQueues[nextTransferQueueIndex++ % transferQueues.size()];
 
         Fence::CreateInfo fenceInfo = {
             .device = *device
@@ -179,6 +223,8 @@ namespace mash::vk {
         MASH_VK_ASSERT(
             vkWaitForFences(*device, 1, &fenceHandle, VK_TRUE, -1)
         );
+
+        vkResetCommandPool(*device, commandPool.getCommandPoolHandle(), 0);
     }
 
     void AllocationLoader::createCommandPool(const CreateInfo& info) {
@@ -215,9 +261,9 @@ namespace mash::vk {
 
         std::lock_guard setLock(transferCommandBuffersSetMutex);
         
-        std::set<AllocationLoader::TransferCommandBuffer>::iterator it = {};
+        std::set<AllocationLoader::TransferCommandBuffer>::iterator it = 
          transferCommandBuffers.emplace(CommandBuffer(commandBufferInfo)).first;
-        
+
         return std::make_pair(it, std::unique_lock(it->useMutex));
     }
 

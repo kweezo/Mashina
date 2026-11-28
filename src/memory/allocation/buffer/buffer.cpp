@@ -6,10 +6,10 @@
 #include <cstring>
 
 namespace mash::vk {
-   Buffer::Buffer(const CreateInfo& info, const Allocator& allocator): Allocation(info) {
+   Buffer::Buffer(const CreateInfo& info, const Allocator& allocator): Allocation(info, allocator) {
         createBuffer(info, allocator);
 
-        if (info.memType & Flags::HOST_VISIBLE) {
+        if (isHostVisible()) {
             copyDirectlyToAllocation(info.data);
         }
     }
