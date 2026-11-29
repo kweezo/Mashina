@@ -1,9 +1,10 @@
 #include "core/command_buffer/command_pool.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 #include <stdexcept>
 #include <utility>
+#include <iostream>
 
 namespace mash::vk {
 
@@ -15,9 +16,11 @@ namespace mash::vk {
     CommandPool::CommandPool(CommandPool&& other) {
         this->vkCommandPool = other.vkCommandPool;
         this->vkDevice = other.vkDevice;
+        this->flags = other.flags;
 
         other.vkCommandPool = VK_NULL_HANDLE;
         other.vkDevice = VK_NULL_HANDLE;
+        other.flags = Flags(0);
     }
 
     void CommandPool::operator=(CommandPool&& other) {
@@ -27,6 +30,7 @@ namespace mash::vk {
 
     CommandPool::~CommandPool() {
         if (vkCommandPool) {
+            std::cout << "ATTENTION COMMAND POOL" << std::hex<< (size_t)vkCommandPool << "HAS BEEN OBLITERATED\n";
             vkDestroyCommandPool(vkDevice, vkCommandPool, nullptr);
         }
     }

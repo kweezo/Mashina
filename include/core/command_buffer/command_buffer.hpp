@@ -30,8 +30,9 @@ namespace mash::vk {
             operator VkCommandBuffer() const;
 
             void begin(VkCommandBufferUsageFlags flags) const;
-
             void end() const;
+
+            void reset() const;
 
         private:
             void createCommandBuffer(const CreateInfo& info);

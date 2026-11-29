@@ -1,6 +1,6 @@
 #include "memory/allocator/allocator.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 #include <meta>
 

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <chrono>
 #include <tuple>
+#include <condition_variable>
 
 #include "concurrency/orchestrator.hpp"
 #include "memory/allocation/buffer/buffer.hpp"
@@ -40,6 +41,13 @@ namespace mash::vk {
             mutable std::inplace_vector<LoadJob, BATCH_SIZE> loadJobs;
             mutable size_t reservedSpace;
 
+            // when we start substracting copies from reserved space
+            // the memory becomes fragmented and we don't know which
+            // parts we can safely copy over, so we wait for it to be
+            // completely used up (aka busy=false) before we try loading
+            // new data onto it
+            mutable bool isBusy;
+
             inline StagingBufferHandle getHandle() const {
                 return buffer.getSize();
             }
@@ -69,12 +77,21 @@ namespace mash::vk {
             std::inplace_vector<LoadJob, BATCH_SIZE> jobs;
         };
 
+        struct SubmitThreadInfo {
+            VkSubmitInfo submitInfo;
+            VkFence fenceHandle;
+            std::condition_variable* fenceSignaledCV;
+        };
+
         struct TransferCommandBuffer {
             CommandBuffer commandBuffer;
+            CommandPool commandPool; // since command pools are app synchronized we gotta have one per thread
+            // which also means one per cmd buffer in this case
             mutable std::mutex useMutex;
 
             TransferCommandBuffer() = default;
-            TransferCommandBuffer(CommandBuffer&& commandBuffer): commandBuffer(std::move(commandBuffer)), useMutex() {}
+            TransferCommandBuffer(CommandBuffer&& commandBuffer, CommandPool&& commandPool):
+             commandBuffer(std::move(commandBuffer)), commandPool(std::move(commandPool)), useMutex() {}
 
             bool operator<(const TransferCommandBuffer& other) const {
                 return commandBuffer.getRawHandle() < other.commandBuffer.getRawHandle();
@@ -93,8 +110,6 @@ namespace mash::vk {
                 NORMAL,
                 LAZY
             };
-
-
 
             struct CreateInfo {
                 Instance& instance;
@@ -122,6 +137,8 @@ namespace mash::vk {
         private:
             typedef std::chrono::time_point<std::chrono::system_clock> time_point_sysclk_t;
 
+            static constexpr size_t COMMAND_EXECUTION_LOOP_WAIT_MS = 5;
+
             std::set<StagingBuffer>::iterator addStagingBuff(std::span<uint8_t> data);
 
             void addJobToQueue(const LoadJob& job, bool flush);
@@ -130,21 +147,23 @@ namespace mash::vk {
             static void processBatchWrapper(void* data);
             void processBatch(std::inplace_vector<LoadJob, BATCH_SIZE> jobs);
 
-            typedef std::pair<std::set<TransferCommandBuffer>::iterator, std::unique_lock<std::mutex>> TransferCmdBufLockPair;
-            TransferCmdBufLockPair addTransferCommandBuffer();
-            const TransferCommandBuffer& getTransferCommandBuffer();
+            void commandExecutionLoop();
 
-            void createCommandPool(const CreateInfo& info);
+            // I would LOVE for transfercommandbuffer to be a const reference but mister move semantics said no :(
+            typedef std::pair<const TransferCommandBuffer*, std::unique_lock<std::mutex>> TransferCmdBufLockPair;
+            TransferCmdBufLockPair addTransferCommandBuffer();
+            TransferCmdBufLockPair getTransferCommandBuffer();
+
+            CommandPool createCommandPool();
             void createAllocator(const CreateInfo& info);
 
             Device* device;
             Orchestrator orchestrator;
             Allocator allocator;
-            CommandPool commandPool;
 
             std::set<StagingBuffer, StagingBufferComparator> stagingBuffers;
 
-            std::recursive_mutex transferCommandBuffersSetMutex;
+            std::mutex transferCommandBuffersSetMutex;
             std::set<TransferCommandBuffer> transferCommandBuffers;
 
             time_point_sysclk_t queueWaitTime;
@@ -155,6 +174,14 @@ namespace mash::vk {
 
             std::span<VkQueue> transferQueues;
             std::atomic_uint8_t nextTransferQueueIndex;
+
+            std::mutex stagingBufferMutex;
+
+            std::mutex submitQueueMutex;
+            std::vector<SubmitThreadInfo> submitQueue;
+
+            std::thread commandExecutionThread;
+            std::condition_variable commandExecutionCV;
     };
 
     #include "allocation_loader.tpp"

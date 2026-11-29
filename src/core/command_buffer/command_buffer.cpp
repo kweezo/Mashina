@@ -1,7 +1,8 @@
 #include "core/command_buffer/command_buffer.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
+#include <print>
 #include <utility>
 
 namespace mash::vk {
@@ -14,10 +15,12 @@ namespace mash::vk {
         this->vkCommandBuffer = other.vkCommandBuffer;
         this->vkDevice = other.vkDevice;
         this->vkCommandPool = other.vkCommandPool;
+        this->commandPoolFlags = other.commandPoolFlags;
 
         other.vkCommandBuffer = VK_NULL_HANDLE;
         other.vkDevice = VK_NULL_HANDLE;
         other.vkCommandPool = VK_NULL_HANDLE;
+        other.commandPoolFlags = CommandPool::Flags(0);
     }
 
     void CommandBuffer::operator=(CommandBuffer&& other) {
@@ -65,6 +68,18 @@ namespace mash::vk {
     void CommandBuffer::end() const{
         MASH_VK_ASSERT(
             vkEndCommandBuffer(vkCommandBuffer)
+        );
+    }
+
+
+    void CommandBuffer::reset() const {
+        std::println("COMMAND POOL FLAGS {}", std::to_underlying(commandPoolFlags));
+        if ((commandPoolFlags & CommandPool::Flags::SHORT_LIVED) != CommandPool::Flags::SHORT_LIVED) {
+            throw std::runtime_error("Tried to reset a command buffer whose command pool doesn't allow it");
+        }
+
+        MASH_VK_ASSERT(
+            vkResetCommandBuffer(vkCommandBuffer, 0)
         );
     }
 }

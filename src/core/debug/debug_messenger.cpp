@@ -1,7 +1,7 @@
 #include "core/debug/debug_messenger.hpp"
 
-#include "common/error.h"
-#include "common/log.h"
+#include "common/error.hpp"
+#include "common/log.hpp"
 
 namespace mash::vk {
     DebugMessenger::DebugMessenger(CreateInfo& info): vkDebugMessenger(VK_NULL_HANDLE), instance(&info.instance){

@@ -1,5 +1,5 @@
 #include "memory/allocation/allocation.hpp"
-#include "common/log.h"
+#include "common/log.hpp"
 #include <utility>
 
 namespace mash::vk {

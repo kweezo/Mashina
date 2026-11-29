@@ -1,6 +1,6 @@
 #include "core/sync/fence.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 namespace mash::vk {
 

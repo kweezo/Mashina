@@ -6,8 +6,8 @@
 #include <print>
 
 #include "memory/allocator/allocator.hpp"
-#include "common/enum_flags.h"
-#include "common/error.h"
+#include "common/enum_flags.hpp"
+#include "common/error.hpp"
 
 namespace mash::vk {
     class Allocation {

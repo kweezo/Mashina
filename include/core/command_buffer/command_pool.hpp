@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/device/device.hpp"
+#include "common/enum_flags.hpp"
 
 namespace mash::vk {
     class CommandPool {
@@ -47,8 +48,5 @@ namespace mash::vk {
             Flags flags;
     };
 
-}
-
-namespace mash {
-    constexpr auto enable_enum_flag(vk::CommandPool::Flags);
+    constexpr bool enable_enum_flag(vk::CommandPool::Flags);
 }

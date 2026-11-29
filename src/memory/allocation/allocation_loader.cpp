@@ -8,8 +8,8 @@ namespace mash::vk {
 
     AllocationLoader::AllocationLoader(const CreateInfo& info): device(&info.device) {
         transferQueues = info.device.getQueueFamilyQueues(VK_QUEUE_TRANSFER_BIT);
+        commandExecutionThread = std::thread(std::bind(&AllocationLoader::commandExecutionLoop, this));
 
-        createCommandPool(info);
         createAllocator(info);
     }
 
@@ -19,9 +19,11 @@ namespace mash::vk {
 
     void AllocationLoader::updateAllocation(const Allocation& allocation, std::span<uint8_t> data,
         const Semaphore* semaphore, Priority priority) {
+        std::lock_guard stagingBufferLock(stagingBufferMutex);
+
         std::set<StagingBuffer>::iterator it = stagingBuffers.upper_bound(allocation.getSize());
         while(it != stagingBuffers.end()) {
-            if (it->buffer.getSize() - it->reservedSpace < data.size()) {
+            if (it->buffer.getSize() - it->reservedSpace < data.size() && !it->isBusy) {
                 break;
             }
             it++;
@@ -124,28 +126,18 @@ namespace mash::vk {
         orchestrator.addTask(task);
     }
 
-    const AllocationLoader::TransferCommandBuffer& AllocationLoader::getTransferCommandBuffer() {
-        std::unique_lock lock(transferCommandBuffersSetMutex);
+    AllocationLoader::TransferCmdBufLockPair AllocationLoader::getTransferCommandBuffer() {
+        std::unique_lock transferCommandBuffersSetLock(transferCommandBuffersSetMutex);
         std::unique_lock<std::mutex> commandBufferLock = {};
-
-        const TransferCommandBuffer* workingCommandBuffer = nullptr;
 
         for (const TransferCommandBuffer& commandBuffer : transferCommandBuffers) {
             commandBufferLock = std::unique_lock<std::mutex>(commandBuffer.useMutex, std::try_to_lock);
-            if (lock.owns_lock()) {
-                workingCommandBuffer = &commandBuffer;
-                break;
+            if (commandBufferLock.owns_lock()) {
+                return { &commandBuffer, std::move(commandBufferLock) };
             }
         }
 
-        if (workingCommandBuffer == nullptr) {
-            TransferCmdBufLockPair pair = addTransferCommandBuffer();
-
-            commandBufferLock = std::move(pair.second);
-            workingCommandBuffer = &(*pair.first);
-        }
-
-        return *workingCommandBuffer;
+        return addTransferCommandBuffer();
     }
 
     void AllocationLoader::processBatchWrapper(void* data) {
@@ -156,49 +148,57 @@ namespace mash::vk {
 
     void AllocationLoader::processBatch(std::inplace_vector<LoadJob, BATCH_SIZE> jobs) {
 
-        const AllocationLoader::TransferCommandBuffer& commandBuffer = getTransferCommandBuffer();
+        TransferCmdBufLockPair transferCmdBufLockPair = getTransferCommandBuffer();
+        const AllocationLoader::TransferCommandBuffer& commandBuffer = *transferCmdBufLockPair.first;
         commandBuffer.commandBuffer.begin(0);
 
-        std::vector<VkSemaphore> signalSemaphores = {}; // TODO USE INPLACE VECTOR RETARD
-        signalSemaphores.reserve(jobs.size());
+        std::inplace_vector<VkSemaphore, BATCH_SIZE> signalSemaphores = {};
+        {
+            // I'm fine with locking it for this since the recording itself shouldn't take that long
+            std::lock_guard stagingBufferLock(stagingBufferMutex);
 
-        for (const LoadJob& job : jobs) {
-            if (job.semaphoreHandle != VK_NULL_HANDLE) {
-                signalSemaphores.emplace_back(job.semaphoreHandle);
-            }
+            for (const LoadJob& job : jobs) {
+                const StagingBuffer& stagingBuffer = (*stagingBuffers.find(job.srcBuffer.stagingBufferHandle));
 
-            if(job.allocation->getType() == Allocation::Type::BUFFER) {
-                VkBuffer srcHandle = VK_NULL_HANDLE;
-                if (job.userSrcBuffer) {
-                    srcHandle = job.srcBuffer.rawHandle;
-                } else {
-                    srcHandle = (*stagingBuffers.find(job.srcBuffer.stagingBufferHandle)).buffer.getRawHandle().buffer;
+                if (job.semaphoreHandle != VK_NULL_HANDLE) {
+                    signalSemaphores.emplace_back(job.semaphoreHandle);
                 }
 
-                vkCmdCopyBuffer(
-                    commandBuffer.commandBuffer,
-                    srcHandle,
-                    job.allocation->getRawHandle().buffer,
-                    1,
-                    &job.region
-                );
+                if(job.allocation->getType() == Allocation::Type::BUFFER) {
+                    VkBuffer srcHandle = VK_NULL_HANDLE;
+                    if (job.userSrcBuffer) {
+                        srcHandle = job.srcBuffer.rawHandle;
+                    } else {
+                        srcHandle = stagingBuffer.buffer.getRawHandle().buffer;
+                    }
 
-            } else {
-                throw std::runtime_error("UNIMPLEMENTED");
-                //vkCmdCopyBufferToImage(
-                //    commandBuffer.commandBuffer,
-                //    (*stagingBuffers.find(job.stagingBufferHandle)).buffer.vkBuffer,
-                //    job.allocation.getRawHandle().image,
+                    std::println("cmd buf {}", (size_t)commandBuffer.commandBuffer.getRawHandle());
+                    vkCmdCopyBuffer(
+                        commandBuffer.commandBuffer,
+                        srcHandle,
+                        job.allocation->getRawHandle().buffer,
+                        1,
+                        &job.region
+                    );
 
-                //);
+                } else {
+                    throw std::runtime_error("UNIMPLEMENTED");
+                    //vkCmdCopyBufferToImage(
+                    //    commandBuffer.commandBuffer,
+                    //    (*stagingBuffers.find(job.stagingBufferHandle)).buffer.vkBuffer,
+                    //    job.allocation.getRawHandle().image,
 
-            }
-        } 
+                    //);
 
+                }
+
+                stagingBuffer.reservedSpace -= job.region.size;
+                stagingBuffer.isBusy = stagingBuffer.reservedSpace != 0;
+            } 
+        }
         commandBuffer.commandBuffer.end();
 
         VkCommandBuffer commandBufferHandle = commandBuffer.commandBuffer;
-        VkQueue queue = transferQueues[nextTransferQueueIndex++ % transferQueues.size()];
 
         Fence::CreateInfo fenceInfo = {
             .device = *device
@@ -207,33 +207,39 @@ namespace mash::vk {
         Fence fence = Fence(fenceInfo);
         VkFence fenceHandle = fence;
 
-        VkSubmitInfo submitInfo = {
-            .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-            .waitSemaphoreCount = 0,
-            .commandBufferCount = 1,
-            .pCommandBuffers = &commandBufferHandle,
-            .signalSemaphoreCount = static_cast<uint32_t>(signalSemaphores.size()),
-            .pSignalSemaphores = signalSemaphores.data(),
-        };
+        std::condition_variable fenceSignaledCV = {};
 
-        MASH_VK_ASSERT(
-            vkQueueSubmit(queue, 1, &submitInfo, fence)
-        );
+        {
+            VkSubmitInfo submitInfo = {
+                .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                .waitSemaphoreCount = 0,
+                .commandBufferCount = 1,
+                .pCommandBuffers = &commandBufferHandle,
+                .signalSemaphoreCount = static_cast<uint32_t>(signalSemaphores.size()),
+                .pSignalSemaphores = signalSemaphores.data(),
+            };
 
-        MASH_VK_ASSERT(
-            vkWaitForFences(*device, 1, &fenceHandle, VK_TRUE, -1)
-        );
+            std::lock_guard submitQueueLock(submitQueueMutex);
+            submitQueue.emplace_back(submitInfo, fenceHandle, &fenceSignaledCV);
+        }
 
-        vkResetCommandPool(*device, commandPool.getCommandPoolHandle(), 0);
+        commandExecutionCV.notify_one();
+
+        std::mutex fenceSignaledMutex;
+        std::unique_lock fenceSignaledLock(fenceSignaledMutex);
+        fenceSignaledCV.wait(fenceSignaledLock);
+
+        commandBuffer.commandBuffer.reset();
     }
 
-    void AllocationLoader::createCommandPool(const CreateInfo& info) {
+    CommandPool AllocationLoader::createCommandPool() {
         CommandPool::CreateInfo poolInfo = {
-            .device = info.device,
-            .type = CommandPool::Type::TRANSFER
+            .device = *device,
+            .type = CommandPool::Type::TRANSFER,
+            .flags = CommandPool::Flags::SHORT_LIVED
         };
 
-        commandPool = CommandPool(poolInfo);
+        return CommandPool(poolInfo);
     }
 
     void AllocationLoader::createAllocator(const CreateInfo& info) {
@@ -254,17 +260,55 @@ namespace mash::vk {
     
 
     AllocationLoader::TransferCmdBufLockPair AllocationLoader::addTransferCommandBuffer() {
+        CommandPool commandPool = createCommandPool();
+
         CommandBuffer::CreateInfo commandBufferInfo = {
             commandPool,
             CommandBuffer::Level::PRIMARY
         };
 
-        std::lock_guard setLock(transferCommandBuffersSetMutex);
-        
         std::set<AllocationLoader::TransferCommandBuffer>::iterator it = 
-         transferCommandBuffers.emplace(CommandBuffer(commandBufferInfo)).first;
+         transferCommandBuffers.emplace(CommandBuffer(commandBufferInfo), std::move(commandPool)).first;
 
-        return std::make_pair(it, std::unique_lock(it->useMutex));
+        return std::make_pair(&(*it), std::unique_lock(it->useMutex));
     }
 
+    void AllocationLoader::commandExecutionLoop() {
+        std::mutex commandExecutionMutex;
+        std::unique_lock commandExecutionLock(commandExecutionMutex);
+
+        std::vector<std::pair<VkFence, std::condition_variable*>> pendingFenceList = {};
+
+        while (true) {
+            commandExecutionCV.wait_for(commandExecutionLock,
+                 std::chrono::milliseconds(COMMAND_EXECUTION_LOOP_WAIT_MS));
+
+            for (auto it = pendingFenceList.begin(); it != pendingFenceList.end(); it++) {
+                std::println("FENCE HANDLE {}", (size_t)it->first);
+                if (vkWaitForFences(*device, 1, &it->first, true, 0) == VK_TIMEOUT) {
+                    continue;
+                }
+
+                it->second->notify_one();
+
+                it = pendingFenceList.erase(it);
+            }
+
+            std::lock_guard submitQueueLock(submitQueueMutex);
+
+            for (SubmitThreadInfo& info : submitQueue) {
+                VkQueue queue = transferQueues[nextTransferQueueIndex++ % transferQueues.size()];
+
+                MASH_VK_ASSERT(
+                    vkQueueSubmit(queue, 1, &info.submitInfo, info.fenceHandle)
+                );
+
+                pendingFenceList.emplace_back(info.fenceHandle, info.fenceSignaledCV);
+            }
+
+            submitQueue.clear();
+            //cuirrent problem fence is being waited on in another thread, use condition variables
+            // to signal when fence is ready
+        }
+    }
 }

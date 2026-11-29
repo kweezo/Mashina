@@ -47,8 +47,11 @@ namespace mash {
 
             void orderTasks();
 
-            void executeTask(Node& node);
-            void taskExecutionWrapper(Node& node);
+            std::future<void> executePersistentTask(Node& node);
+            void executeOneshotTask(Task& task);
+
+            void taskExecutionWrapperPersistent(Node& node);
+            void taskExecutionWrapperOneshot(Task task);
 
             void abortChildren(Node& node); // nothing more to be said here
 

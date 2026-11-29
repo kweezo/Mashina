@@ -1,6 +1,6 @@
 #include "concurrency/orchestrator.hpp"
 
-#include "common/log.h"
+#include "common/log.hpp"
 
 namespace mash {
 
@@ -102,7 +102,7 @@ namespace mash {
             // the future will only be valid when the task has/is being run
             // therefore we can use it to make sure we don't run it multiple times
             if (node.dependenciesLeft == 0 && !node.returnStatus.valid()) {
-                executeTask(node);
+                node.returnStatus = executePersistentTask(node);
                 continue;
             }
 
@@ -134,21 +134,20 @@ namespace mash {
         return allTasksFinished;
     }
 
-    void Orchestrator::executeTask(Node& task) {
-        task.returnStatus = std::async(
-            &Orchestrator::taskExecutionWrapper, this, std::reference_wrapper(task));
+    std::future<void> Orchestrator::executePersistentTask(Node& node) {
+        return std::async(
+            &Orchestrator::taskExecutionWrapperPersistent, this, std::reference_wrapper(node));
+    }
+
+    void Orchestrator::executeOneshotTask(Task& task) {
+        std::thread(std::bind(&Orchestrator::taskExecutionWrapperOneshot, this, task)).detach();
     }
     
-    void Orchestrator::taskExecutionWrapper(Node& node) {
+    void Orchestrator::taskExecutionWrapperPersistent(Node& node) {
         try {
             node.task.run(); 
         } catch (std::exception& e) {
-            //TODO error jandling for oneshot tasks
             throw e;
-        }
-
-        if (node.task.getType() == Task::Type::ONESHOT) {
-            return;
         }
 
         for (const std::string& dependeeName : node.dependees) {
@@ -156,14 +155,25 @@ namespace mash {
         }
     }
 
-    void Orchestrator::addTask(Task& task) {
-        Node node = {};
-        node.task = task;
+    void Orchestrator::taskExecutionWrapperOneshot(Task task) {
+        try {
+            task.run(); 
+        } catch (std::runtime_error& e) {
+            //TODO error jandling for oneshot tasks
+            throw e;
+        }
+    }
 
+    void Orchestrator::addTask(Task& task) {
         if (task.getType() == Task::Type::PERSISTENT) {
+            Node node = {};
+            node.task = task;
+
             pendingTasks.emplace_back(std::move(node));
         } else {
-            executeTask(node);
+            // I hate that I have to do this, but futures returned by std::asyinc can't be destructed till they
+            // are done, meaning I would have to store and manage their state
+            executeOneshotTask(task);
         }
     }
 

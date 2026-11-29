@@ -1,6 +1,6 @@
 #include "memory/allocation/buffer/buffer.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 #include <exception>
 #include <cstring>

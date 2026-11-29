@@ -1,6 +1,6 @@
 #include "core/device/device.hpp"
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 namespace mash::vk {
     Device::Device(CreateInfo& info): queueManager(), vkDevice() {

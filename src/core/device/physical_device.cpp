@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include "common/error.h"
+#include "common/error.hpp"
 
 namespace mash::vk {
     PhysicalDevice::PhysicalDevice(CreateInfo& info) {

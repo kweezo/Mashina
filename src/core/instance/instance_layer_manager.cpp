@@ -1,7 +1,7 @@
 #include "core/instance/instance.hpp"
 
-#include "common/error.h"
-#include "common/log.h"
+#include "common/error.hpp"
+#include "common/log.hpp"
 
 #include <algorithm>
 #include <cstring>
