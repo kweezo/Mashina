@@ -83,14 +83,23 @@ namespace mash::vk {
     constexpr bool enable_enum_flag(Allocation::Flags);
 
     #include "allocation.tpp"
+
+    constexpr size_t rawHandleToNumber(const mash::vk::Allocation::RawHandle& handle) {
+        return *std::launder<const size_t>(reinterpret_cast<const size_t*>(&handle));
+    }
+
+    //FIGURE OUT WHY NOT GLOBAL FUCK EM
+    constexpr bool operator==(const mash::vk::Allocation::RawHandle& a, const mash::vk::Allocation::RawHandle& b) {
+        return rawHandleToNumber(a) == rawHandleToNumber(b);
+    }
 }
 
 namespace std {
     template <> struct hash<mash::vk::Allocation::RawHandle> {
-        size_t operator()(const mash::vk::Allocation::RawHandle& handle) {
+        size_t operator()(const mash::vk::Allocation::RawHandle& handle) const {
             // the goyim are insane
             // no but seriously this is to avoid the strict type aliasing rules
-            return *std::launder<const size_t>(reinterpret_cast<const size_t*>(&handle));
+            return rawHandleToNumber(handle);
         }
     };
 }

@@ -3,18 +3,21 @@
 #include <ranges>
 
 #include "core/core.hpp"
+#include "common/log.hpp"
 
 namespace mash::vk {
 
     AllocationLoader::AllocationLoader(const CreateInfo& info): device(&info.device) {
         transferQueues = info.device.getQueueFamilyQueues(VK_QUEUE_TRANSFER_BIT);
-        commandExecutionThread = std::thread(std::bind(&AllocationLoader::commandExecutionLoop, this));
+        commandExecutionThread = std::jthread(std::bind(&AllocationLoader::commandExecutionLoop, this, std::placeholders::_1));
 
         createAllocator(info);
     }
 
     AllocationLoader::~AllocationLoader() {
-
+        if (!commandExecutionThread.request_stop()) {
+            log_err("Unable to request a stop for command execution thread");
+        }
     }
 
     void AllocationLoader::updateAllocation(const Allocation& allocation, std::span<uint8_t> data,
@@ -75,6 +78,11 @@ namespace mash::vk {
     }
 
     void AllocationLoader::addJobToQueue(const LoadJob& job, bool flush) {
+
+        {
+            std::lock_guard loadingListLock(loadingListMutex);
+            loadingList.emplace(job.allocation->getRawHandle());
+        }
 
         if(currentJobQueue.empty()) {
 	    	queueWaitTime = std::chrono::system_clock::now();
@@ -172,7 +180,6 @@ namespace mash::vk {
                         srcHandle = stagingBuffer.buffer.getRawHandle().buffer;
                     }
 
-                    std::println("cmd buf {}", (size_t)commandBuffer.commandBuffer.getRawHandle());
                     vkCmdCopyBuffer(
                         commandBuffer.commandBuffer,
                         srcHandle,
@@ -230,6 +237,13 @@ namespace mash::vk {
         fenceSignaledCV.wait(fenceSignaledLock);
 
         commandBuffer.commandBuffer.reset();
+
+        {
+            std::lock_guard loadingListLock(loadingListMutex);
+            for(const LoadJob& job : jobs) {
+                loadingList.erase(job.allocation->getRawHandle());
+            }
+        }
     }
 
     CommandPool AllocationLoader::createCommandPool() {
@@ -273,18 +287,17 @@ namespace mash::vk {
         return std::make_pair(&(*it), std::unique_lock(it->useMutex));
     }
 
-    void AllocationLoader::commandExecutionLoop() {
+    void AllocationLoader::commandExecutionLoop(std::stop_token stoken) {
         std::mutex commandExecutionMutex;
         std::unique_lock commandExecutionLock(commandExecutionMutex);
 
         std::vector<std::pair<VkFence, std::condition_variable*>> pendingFenceList = {};
 
-        while (true) {
+        while (!stoken.stop_requested()) {
             commandExecutionCV.wait_for(commandExecutionLock,
                  std::chrono::milliseconds(COMMAND_EXECUTION_LOOP_WAIT_MS));
 
             for (auto it = pendingFenceList.begin(); it != pendingFenceList.end(); it++) {
-                std::println("FENCE HANDLE {}", (size_t)it->first);
                 if (vkWaitForFences(*device, 1, &it->first, true, 0) == VK_TIMEOUT) {
                     continue;
                 }
@@ -292,6 +305,9 @@ namespace mash::vk {
                 it->second->notify_one();
 
                 it = pendingFenceList.erase(it);
+                if (it == pendingFenceList.end()) {
+                    break;
+                }
             }
 
             std::lock_guard submitQueueLock(submitQueueMutex);
@@ -310,5 +326,10 @@ namespace mash::vk {
             //cuirrent problem fence is being waited on in another thread, use condition variables
             // to signal when fence is ready
         }
+    }
+
+    bool AllocationLoader::isAllocationBusy(const Allocation& allocation) {
+        std::lock_guard loadingListLock(loadingListMutex);
+        return loadingList.find(allocation.getRawHandle()) != loadingList.end();
     }
 }

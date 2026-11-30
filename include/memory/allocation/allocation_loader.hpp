@@ -8,6 +8,7 @@
 #include <chrono>
 #include <tuple>
 #include <condition_variable>
+#include <thread>
 
 #include "concurrency/orchestrator.hpp"
 #include "memory/allocation/buffer/buffer.hpp"
@@ -84,14 +85,14 @@ namespace mash::vk {
         };
 
         struct TransferCommandBuffer {
-            CommandBuffer commandBuffer;
             CommandPool commandPool; // since command pools are app synchronized we gotta have one per thread
+            CommandBuffer commandBuffer;
             // which also means one per cmd buffer in this case
             mutable std::mutex useMutex;
 
             TransferCommandBuffer() = default;
             TransferCommandBuffer(CommandBuffer&& commandBuffer, CommandPool&& commandPool):
-             commandBuffer(std::move(commandBuffer)), commandPool(std::move(commandPool)), useMutex() {}
+             commandPool(std::move(commandPool)), commandBuffer(std::move(commandBuffer)), useMutex() {}
 
             bool operator<(const TransferCommandBuffer& other) const {
                 return commandBuffer.getRawHandle() < other.commandBuffer.getRawHandle();
@@ -130,9 +131,10 @@ namespace mash::vk {
 
             void updateAllocation(const Allocation& allocation, std::span<uint8_t> data,
                 const Semaphore* semaphore, Priority priority);
-            bool isAllocationReady(const Allocation& allocation) const;
             void bufferToBufferCopy(const Buffer& src, const Buffer& dst,
                  VkBufferCopy region, Semaphore* semaphore, Priority priority);
+
+            bool isAllocationBusy(const Allocation& allocation);
 
         private:
             typedef std::chrono::time_point<std::chrono::system_clock> time_point_sysclk_t;
@@ -147,7 +149,7 @@ namespace mash::vk {
             static void processBatchWrapper(void* data);
             void processBatch(std::inplace_vector<LoadJob, BATCH_SIZE> jobs);
 
-            void commandExecutionLoop();
+            void commandExecutionLoop(std::stop_token stoken);
 
             // I would LOVE for transfercommandbuffer to be a const reference but mister move semantics said no :(
             typedef std::pair<const TransferCommandBuffer*, std::unique_lock<std::mutex>> TransferCmdBufLockPair;
@@ -169,8 +171,8 @@ namespace mash::vk {
             time_point_sysclk_t queueWaitTime;
             std::inplace_vector<LoadJob, BATCH_SIZE> currentJobQueue;
 
-            std::mutex loadingFinishedMutex;
-            std::unordered_map<Allocation::RawHandle, bool> loadingFinished;
+            std::mutex loadingListMutex;
+            std::unordered_set<Allocation::RawHandle> loadingList;
 
             std::span<VkQueue> transferQueues;
             std::atomic_uint8_t nextTransferQueueIndex;
@@ -180,7 +182,7 @@ namespace mash::vk {
             std::mutex submitQueueMutex;
             std::vector<SubmitThreadInfo> submitQueue;
 
-            std::thread commandExecutionThread;
+            std::jthread commandExecutionThread;
             std::condition_variable commandExecutionCV;
     };
 

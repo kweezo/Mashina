@@ -73,7 +73,6 @@ namespace mash::vk {
 
 
     void CommandBuffer::reset() const {
-        std::println("COMMAND POOL FLAGS {}", std::to_underlying(commandPoolFlags));
         if ((commandPoolFlags & CommandPool::Flags::SHORT_LIVED) != CommandPool::Flags::SHORT_LIVED) {
             throw std::runtime_error("Tried to reset a command buffer whose command pool doesn't allow it");
         }

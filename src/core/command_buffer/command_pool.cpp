@@ -30,7 +30,6 @@ namespace mash::vk {
 
     CommandPool::~CommandPool() {
         if (vkCommandPool) {
-            std::cout << "ATTENTION COMMAND POOL" << std::hex<< (size_t)vkCommandPool << "HAS BEEN OBLITERATED\n";
             vkDestroyCommandPool(vkDevice, vkCommandPool, nullptr);
         }
     }

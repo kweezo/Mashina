@@ -159,6 +159,7 @@ namespace mash {
         try {
             task.run(); 
         } catch (std::runtime_error& e) {
+            std::println("CRASH CRASH CRASH {}", e.what());
             //TODO error jandling for oneshot tasks
             throw e;
         }
