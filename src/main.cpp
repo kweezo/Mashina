@@ -68,6 +68,10 @@ int main() {
 
     mash::vk::Buffer buff1 = loader.createAllocation(info, nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
 
+    while (loader.isAllocationBusy(buff1)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
     info.memType = mash::vk::Allocation::Flags::HOST_LOCAL | mash::vk::Allocation::Flags::RANDOM_ACCESS;
     info.data = data1;
     mash::vk::Buffer buff2 = loader.createAllocation(info, nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
@@ -75,7 +79,9 @@ int main() {
     loader.bufferToBufferCopy(buff1, buff2, {.srcOffset=0, .dstOffset=0, .size=4},
          nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
 
-    while (loader.isAllocationBusy(buff2));
+    while (loader.isAllocationBusy(buff2)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
 
     uint8_t* chars = reinterpret_cast<uint8_t*>(buff2.mapMem());
     std::println("{} {} {} {}", (int)chars[0], (int)chars[1], (int)chars[2], (int)chars[3]);

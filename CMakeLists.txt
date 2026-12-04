@@ -15,7 +15,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 option(debug "Build with debug flags" OFF)
 
-add_compile_options(-Wall)
+add_compile_options(-Wall) #-mno-avx512f if that will ever fucking work
 if(debug)
 	add_compile_options(-ggdb3 -O0)
 else()

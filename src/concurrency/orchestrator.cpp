@@ -156,6 +156,7 @@ namespace mash {
     }
 
     void Orchestrator::taskExecutionWrapperOneshot(Task task) {
+        std::println("NEW THREAD STARTED");
         try {
             task.run(); 
         } catch (std::runtime_error& e) {
