@@ -9,6 +9,7 @@
 #include <tuple>
 #include <condition_variable>
 #include <thread>
+#include <variant>
 
 #include "concurrency/orchestrator.hpp"
 #include "memory/allocation/buffer/buffer.hpp"
@@ -36,11 +37,10 @@ namespace mash::vk {
             // This is needed as we can either use the staging buffer
             // we manage here or a user provided one, and different
             // behaviour is needed for both
-            union {
-                StagingBufferHandle stagingBufferHandle;
-                VkBuffer rawHandle;
-            } srcBuffer;
-            bool userSrcBuffer;
+            std::variant<
+                StagingBufferHandle,
+                VkBuffer
+            > srcBuffer;
 
             VkSemaphore semaphoreHandle;
         };

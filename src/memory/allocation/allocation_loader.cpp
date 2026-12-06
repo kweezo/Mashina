@@ -48,8 +48,7 @@ namespace mash::vk {
                     .dstOffset = it->reservedSpace,
                     .size = data.size()
                 },
-            .srcBuffer = { .stagingBufferHandle = it->getHandle() },
-            .userSrcBuffer = false,
+            .srcBuffer = it->getHandle(),
             .semaphoreHandle = semaphoreHandle
         };
 
@@ -69,8 +68,7 @@ namespace mash::vk {
         LoadJob job = {
             .allocation = &dst,
             .region = region,
-            .srcBuffer = { .rawHandle = src.getRawHandle().buffer },
-            .userSrcBuffer = true,
+            .srcBuffer = src.getRawHandle().buffer,
             .semaphoreHandle = semaphoreHandle
         };
 
@@ -166,7 +164,6 @@ namespace mash::vk {
             std::lock_guard stagingBufferLock(stagingBufferMutex);
 
             for (const LoadJob& job : jobs) {
-                const StagingBuffer& stagingBuffer = (*stagingBuffers.find(job.srcBuffer.stagingBufferHandle));
 
                 if (job.semaphoreHandle != VK_NULL_HANDLE) {
                     signalSemaphores.emplace_back(job.semaphoreHandle);
@@ -174,9 +171,10 @@ namespace mash::vk {
 
                 if(job.allocation->getType() == Allocation::Type::BUFFER) {
                     VkBuffer srcHandle = VK_NULL_HANDLE;
-                    if (job.userSrcBuffer) {
-                        srcHandle = job.srcBuffer.rawHandle;
+                    if (std::holds_alternative<VkBuffer>(job.srcBuffer)) {
+                        srcHandle = std::get<VkBuffer>(job.srcBuffer);
                     } else {
+                        const StagingBuffer& stagingBuffer = (*stagingBuffers.find(std::get<StagingBufferHandle>(job.srcBuffer)));
                         srcHandle = stagingBuffer.buffer.getRawHandle().buffer;
                     }
 
@@ -198,9 +196,6 @@ namespace mash::vk {
                     //);
 
                 }
-
-                stagingBuffer.reservedSpace -= job.region.size;
-                stagingBuffer.isBusy = stagingBuffer.reservedSpace != 0;
             } 
         }
         commandBuffer.commandBuffer.end();
@@ -242,6 +237,12 @@ namespace mash::vk {
             std::lock_guard loadingListLock(loadingListMutex);
             for(const LoadJob& job : jobs) {
                 loadingList.erase(job.allocation->getRawHandle());
+
+                if (std::holds_alternative<StagingBufferHandle>(job.srcBuffer)) {
+                    const StagingBuffer& stagingBuffer = (*stagingBuffers.find(std::get<StagingBufferHandle>(job.srcBuffer)));
+                    stagingBuffer.reservedSpace -= job.region.size;
+                    stagingBuffer.isBusy = stagingBuffer.reservedSpace != 0;
+                }
             }
         }
     }
