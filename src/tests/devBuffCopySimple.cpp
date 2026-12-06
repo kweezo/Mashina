@@ -1,19 +1,16 @@
 #include <print>
+#include <array>
 
 #include "core/mashina.hpp"
 #include "concurrency/orchestrator.hpp"
 #include "memory/allocator/allocator.hpp"
 #include "memory/allocation/allocation_loader.hpp"
 
-void func(void* str) {
-    std::println("Task 1 {}", (const char*)str);
-}
+#include "common/parse_test_args.hpp"
 
-void func1(void*) {
-    std::println("Task 2");
-}
+int main(int argc, char** argv) {
+    mash::test::parseArgs(argc, argv);
 
-int main() {
     mash::Window::CreateInfo windowInfo {
         .width = 800,
         .height = 600,
@@ -24,24 +21,6 @@ int main() {
         .windowInfo = windowInfo
     };
 
-    mash::Orchestrator orc = mash::Orchestrator();
-    mash::Task::CreateInfo taskInfo {
-        .type = mash::Task::Type::PERSISTENT,
-        .name = "name",
-        .func = func,
-        .userDat = (void*)"hello",
-        .dependencies = { "existent_task" },
-    };
-
-    mash::Task::CreateInfo taskInfo1 {
-        .type = mash::Task::Type::PERSISTENT,
-        .name = "existent_task",
-        .func = func1,
-    };
-
-    for (std::string_view str : mash::vk::Allocator::getPreferredExtensions()) {
-        std::println("{}", str);
-    }
     mash::Mashina m = mash::Mashina(mashinaInfo);
 
     mash::vk::AllocationLoader::CreateInfo loaderInfo = {
@@ -52,13 +31,13 @@ int main() {
 
     mash::vk::AllocationLoader loader = mash::vk::AllocationLoader(loaderInfo);
 
-    std::vector<uint8_t> data = {1, 2, 3, 4};
-    std::vector<uint8_t> data1 = {0, 0, 0, 0};
 
+    // BUFF 1 - SRC CREATION
+    std::array<uint8_t, 9> buff1Data = {1, 2, 3, 4, 5, 6, 7, 8, 9};
     mash::vk::Buffer::CreateInfo info = {
         {
             .memType = mash::vk::Allocation::Flags::DEVICE_LOCAL,
-            .data = data,
+            .data = buff1Data,
         },
 
 #ifndef __INTELLISENSE__
@@ -72,35 +51,33 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
+    // BUFF 2 - DST CREATION
+    std::array<uint8_t, 9> buff2Data = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    static_assert(buff1Data.size() == buff2Data.size());
+
     info.memType = mash::vk::Allocation::Flags::HOST_LOCAL | mash::vk::Allocation::Flags::RANDOM_ACCESS;
-    info.data = data1;
+    info.data = buff2Data;
     mash::vk::Buffer buff2 = loader.createAllocation(info, nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
 
-    loader.bufferToBufferCopy(buff1, buff2, {.srcOffset=0, .dstOffset=0, .size=4},
+    loader.bufferToBufferCopy(buff1, buff2, {.srcOffset=0, .dstOffset=0, .size=buff1Data.size()},
          nullptr, mash::vk::AllocationLoader::Priority::IMMEDIATE);
 
     while (loader.isAllocationBusy(buff2)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+    uint8_t* buff2Contents = reinterpret_cast<uint8_t*>(buff2.mapMem());
 
-    uint8_t* chars = reinterpret_cast<uint8_t*>(buff2.mapMem());
-    std::println("{} {} {} {}", (int)chars[0], (int)chars[1], (int)chars[2], (int)chars[3]);
-    buff2.unmapMem();
-    /*
-    mash::Task task = mash::Task(taskInfo);
-    mash::Task task1 = mash::Task(taskInfo1);
+    for (size_t i = 0; i < buff2Data.size(); i++) {
+        if (buff1Data[i] == buff2Contents[i]) {
+            continue;
+        }
 
-    orc.addTask(task);
-    orc.addTask(task1);
-    orc.start();
-
-    for (int i = 0; i < 10000; i++) {
-        orc.update();
+        mash::log_err("Buffer copy failed, mismatch at index {}; expected {} but got {}", i, buff1Data[i], buff2Contents[i]);
+        return 1;
     }
 
-    orc.stop();
+    buff2.unmapMem();
 
-    std::this_thread::sleep_for(std::chrono::seconds(1));
-    */
-    
+    mash::log_info("Buffer copy successful");
 }

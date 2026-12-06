@@ -12,6 +12,7 @@ list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 #set(CMAKE_CXX_COMPILER "/opt/gcc-latest/bin/g++") cmake tweaks if i use this
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+set(DEFAULT_COMPILE_OPTIONS -freflection -Wsfinae-incomplete=2 -Werror -Wall -std=c++29 -fconcepts-diagnostics-depth=2)
 
 option(debug "Build with debug flags" OFF)
 
@@ -47,7 +48,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(Vulkan-Headers)
 
 
-add_executable(mashina)
+add_library(mashina)
 add_subdirectory(${CMAKE_SOURCE_DIR}/src) # makes sure all the source files are added
 
 target_include_directories(mashina SYSTEM PRIVATE
@@ -60,8 +61,9 @@ find_package(Vulkan)
 
 target_include_directories(mashina PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(mashina glfw VulkanMemoryAllocator Vulkan::Vulkan)
-target_compile_options(mashina PUBLIC -freflection -Wsfinae-incomplete=2 -Werror -Wall -std=c++29 -fconcepts-diagnostics-depth=2
-)
+target_compile_options(mashina PUBLIC ${DEFAULT_COMPILE_OPTIONS})
 # also sketchymaxxign
 # yes really, cpp29 its for https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p2287r6.html
 # because MY GOD how is this only now a thing
+
+add_subdirectory(${CMAKE_SOURCE_DIR}/src/tests)
