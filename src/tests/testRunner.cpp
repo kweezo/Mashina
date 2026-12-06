@@ -12,13 +12,19 @@ constexpr std::string_view ANSI_COLOR_RESET = "\x1b[0m";
 void executeTest(const std::filesystem::path& dir) {
     mash::log_info("Running test file: {} {} {}", ANSI_COLOR_CYAN, static_cast<std::string>(dir.filename()), ANSI_COLOR_RESET);
 
+    auto start = std::chrono::system_clock::now();
     // Run the test and get it's result
     pid_t status = std::system((static_cast<std::string>(dir) + " --silent").c_str());
+    auto end = std::chrono::system_clock::now();
+
+    std::chrono::duration<double> elapsed_seconds = end-start;
 
     if (WIFEXITED(status)) {
         if (!WEXITSTATUS(status)) {
             // test pass
-            mash::log_generic("{}", ANSI_COLOR_GREEN + static_cast<std::string>("[PASS]") + ANSI_COLOR_RESET + " Test ran successfully");
+            // devilish contatenation
+            mash::log_generic("{} {}{}", ANSI_COLOR_GREEN + static_cast<std::string>("[PASS]") + ANSI_COLOR_RESET
+            + " Test ran successfully in", elapsed_seconds.count(), "s");
         } else {
             mash::log_err("Test failed");
         }

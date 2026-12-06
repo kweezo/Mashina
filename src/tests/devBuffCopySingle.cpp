@@ -21,12 +21,12 @@ int main(int argc, char** argv) {
         .windowInfo = windowInfo
     };
 
-    mash::Mashina m = mash::Mashina(mashinaInfo);
+    mash::Mashina mashina = mash::Mashina(mashinaInfo);
 
     mash::vk::AllocationLoader::CreateInfo loaderInfo = {
-        .instance = m.getCore().getInstance(),
-        .physicalDevice = m.getCore().getPhysicalDevice(),
-        .device = m.getCore().getDevice()
+        .instance = mashina.getCore().getInstance(),
+        .physicalDevice = mashina.getCore().getPhysicalDevice(),
+        .device = mashina.getCore().getDevice()
     };
 
     mash::vk::AllocationLoader loader = mash::vk::AllocationLoader(loaderInfo);

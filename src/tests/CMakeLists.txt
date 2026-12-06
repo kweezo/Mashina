@@ -7,7 +7,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 
 set(TESTS 
     testRunner.cpp
-    devBuffCopySimple.cpp)
+    devBuffCopySingle.cpp
+    devBuffCopyMulti.cpp)
 
 find_package(Vulkan)
 
