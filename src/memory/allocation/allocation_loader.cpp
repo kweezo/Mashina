@@ -24,15 +24,15 @@ namespace mash::vk {
         const Semaphore* semaphore, Priority priority) {
         std::lock_guard stagingBufferLock(stagingBufferMutex);
 
-        std::set<StagingBuffer>::iterator it = stagingBuffers.upper_bound(allocation.getSize());
+        std::set<StagingBuffer>::iterator it = stagingBuffers.upper_bound(allocation.getSize()-1);
         while(it != stagingBuffers.end()) {
-            if (it->buffer.getSize() - it->reservedSpace < data.size() && !it->isBusy) {
+            if (static_cast<int64_t>(it->buffer.getSize() - it->reservedSpace) >= static_cast<int64_t>(data.size()) && !it->isBusy) {
                 break;
             }
             it++;
         }
 
-        if (it == stagingBuffers.end()) {
+        if (it == stagingBuffers.end()) {it->reservedSpace, 
             it = addStagingBuff(data);
         }
 
@@ -41,11 +41,19 @@ namespace mash::vk {
             semaphoreHandle = *semaphore;
         }
 
+        std::variant<VkBuffer, VkImage> srcHandle{};
+
+        if (allocation.getType() == Allocation::Type::BUFFER) {
+            srcHandle = allocation.getRawHandle().buffer;
+        } else {
+            srcHandle = allocation.getRawHandle().image;
+        }
+
         LoadJob job = {
-            .allocation = &allocation,
+            .dstHandle = srcHandle,
             .region = {
-                    .srcOffset = 0,
-                    .dstOffset = it->reservedSpace,
+                    .srcOffset = it->reservedSpace,
+                    .dstOffset = 0,
                     .size = data.size()
                 },
             .srcBuffer = it->getHandle(),
@@ -66,7 +74,7 @@ namespace mash::vk {
         }
 
         LoadJob job = {
-            .allocation = &dst,
+            .dstHandle = dst.getRawHandle().buffer,
             .region = region,
             .srcBuffer = src.getRawHandle().buffer,
             .semaphoreHandle = semaphoreHandle
@@ -79,7 +87,7 @@ namespace mash::vk {
 
         {
             std::lock_guard loadingListLock(loadingListMutex);
-            loadingList.emplace(job.allocation->getRawHandle());
+            loadingList.emplace(AllocationLoader::rawHandleVariantToUnion(job.dstHandle));
         }
 
         if(currentJobQueue.empty()) {
@@ -106,7 +114,7 @@ namespace mash::vk {
             .buffer = Buffer(bufferInfo, allocator)
         };
 
-        return stagingBuffers.emplace(std::move(stagingBuffer)).first;
+        return stagingBuffers.emplace(std::move(stagingBuffer));
     }
 
     void AllocationLoader::processJobQueue() {
@@ -169,7 +177,7 @@ namespace mash::vk {
                     signalSemaphores.emplace_back(job.semaphoreHandle);
                 }
 
-                if(job.allocation->getType() == Allocation::Type::BUFFER) {
+                if(std::holds_alternative<VkBuffer>(job.dstHandle)) {
                     VkBuffer srcHandle = VK_NULL_HANDLE;
                     if (std::holds_alternative<VkBuffer>(job.srcBuffer)) {
                         srcHandle = std::get<VkBuffer>(job.srcBuffer);
@@ -181,7 +189,7 @@ namespace mash::vk {
                     vkCmdCopyBuffer(
                         commandBuffer.commandBuffer,
                         srcHandle,
-                        job.allocation->getRawHandle().buffer,
+                        std::get<VkBuffer>(job.dstHandle),
                         1,
                         &job.region
                     );
@@ -236,7 +244,7 @@ namespace mash::vk {
         {
             std::lock_guard loadingListLock(loadingListMutex);
             for(const LoadJob& job : jobs) {
-                loadingList.erase(job.allocation->getRawHandle());
+                loadingList.erase(AllocationLoader::rawHandleVariantToUnion(job.dstHandle));
 
                 if (std::holds_alternative<StagingBufferHandle>(job.srcBuffer)) {
                     const StagingBuffer& stagingBuffer = (*stagingBuffers.find(std::get<StagingBufferHandle>(job.srcBuffer)));
@@ -332,5 +340,13 @@ namespace mash::vk {
     bool AllocationLoader::isAllocationBusy(const Allocation& allocation) {
         std::lock_guard loadingListLock(loadingListMutex);
         return loadingList.find(allocation.getRawHandle()) != loadingList.end();
+    }
+
+    Allocation::RawHandle AllocationLoader::rawHandleVariantToUnion(std::variant<VkBuffer, VkImage> variant) {
+        if (std::holds_alternative<VkBuffer>(variant)) {
+            return { .buffer = std::get<VkBuffer>(variant) };
+        } else {
+            return { .image = std::get<VkImage>(variant) };
+        }
     }
 }

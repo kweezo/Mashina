@@ -30,7 +30,7 @@ namespace mash::vk {
 
         // Info for a given job - aka info on how to upload data to allocation
         struct LoadJob {
-            const Allocation* allocation;
+            std::variant<VkBuffer, VkImage> dstHandle;
 
             VkBufferCopy region;
             
@@ -194,6 +194,9 @@ namespace mash::vk {
             CommandPool createCommandPool();
             void createAllocator(const CreateInfo& info);
 
+            // this is the glue that holds Allocation::RawHandle and std::variant together and I hate it
+            static Allocation::RawHandle rawHandleVariantToUnion(std::variant<VkBuffer, VkImage> variant);
+
             Device* device;
             Orchestrator orchestrator;
             Allocator allocator;
@@ -202,7 +205,7 @@ namespace mash::vk {
             // i need to lock it down when recording command buffers
             // in different threads
             std::mutex stagingBufferMutex;
-            std::set<StagingBuffer, StagingBufferComparator> stagingBuffers;
+            std::multiset<StagingBuffer, StagingBufferComparator> stagingBuffers;
 
             std::mutex transferCommandBuffersSetMutex;
             std::set<TransferCommandBuffer> transferCommandBuffers;
