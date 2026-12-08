@@ -3,4 +3,6 @@ target_sources(mashina
         allocator/allocator.cpp
         allocation/allocation.cpp
         allocation/allocation_loader.cpp
-        allocation/buffer/buffer.cpp)
+        allocation/buffer/buffer.cpp
+        allocation/image/image.cpp
+        )

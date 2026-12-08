@@ -35,10 +35,5 @@ namespace mash::vk {
             void createBuffer(const CreateInfo& info, const Allocator& allocator);
 
             VkBuffer vkBuffer;
-
-            //atomic bool isBusy
-#ifndef __INTELLISENSE__
-//            #error TODO
-#endif
     };
 }
