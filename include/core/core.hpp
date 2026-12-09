@@ -12,7 +12,7 @@
 namespace mash::vk {
     class Core {
         public:
-            static constexpr uint32_t VK_API_VERSION = VK_API_VERSION_1_4;
+            static constexpr uint32_t VK_API_VERSION = VK_API_VERSION_1_3;
 
             struct CreateInfo {
                 Window& window;

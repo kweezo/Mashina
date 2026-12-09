@@ -12,5 +12,6 @@ target_sources(mashina
         command_buffer/command_pool.cpp
         sync/fence.cpp
         sync/semaphore.cpp
+        op_manager/op.cpp
         core.cpp
         )

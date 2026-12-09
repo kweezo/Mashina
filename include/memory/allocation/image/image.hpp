@@ -1,6 +1,6 @@
 #pragma once
 
-#include "allocation/allocation.hpp"
+#include "memory/allocation/allocation.hpp"
 
 namespace mash::vk {
     class Image : Allocation {
