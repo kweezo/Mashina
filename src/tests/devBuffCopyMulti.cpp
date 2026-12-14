@@ -52,12 +52,15 @@ int main(int argc, char** argv) {
 
 
     // BUFFER SRC CREATION
-    std::array<uint8_t, BUFFER_LENGTH> srcBuffData = {};
+    std::array<uint8_t, BUFFER_LENGTH> srcBuffData = 
     [&]() consteval {
-        for (uint32_t i = 0; i < srcBuffData.size(); i++) {
-            srcBuffData[i] = i;
+        std::array<uint8_t, BUFFER_LENGTH> arr = {};
+        for (uint32_t i = 0; i < arr.size(); i++) {
+            arr[i] = i;
         }
-    };
+
+        return arr;
+    }();
 
     mash::vk::Buffer::CreateInfo info = {
         {

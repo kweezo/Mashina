@@ -2,7 +2,7 @@
 
 namespace mash::vk {
     Op::Op(std::span<ResourceDependency> resources, std::span<ResHandle> dependencies):
-     dependencies(std::from_range, dependencies), rwField(), resources() {
+     dependencies(std::from_range, dependencies), resources(), rwField()  {
 
         for (const ResourceDependency& resource : resources) {
             this->resources.emplace_back(resource.handle);

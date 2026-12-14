@@ -13,5 +13,6 @@ target_sources(mashina
         sync/fence.cpp
         sync/semaphore.cpp
         op_manager/op.cpp
+        op_manager/op_manager.cpp
         core.cpp
         )

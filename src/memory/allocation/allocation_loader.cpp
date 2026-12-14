@@ -237,7 +237,10 @@ namespace mash::vk {
 
         std::mutex fenceSignaledMutex;
         std::unique_lock fenceSignaledLock(fenceSignaledMutex);
-        fenceSignaledCV.wait(fenceSignaledLock);
+        fenceSignaledCV.wait(fenceSignaledLock); // highkey needs to be fixed
+        // spurious wakeups and technically maybe the command buffer can finish
+        // b4 this hits soo
+        // TODO Major
 
         commandBuffer.commandBuffer.reset();
 

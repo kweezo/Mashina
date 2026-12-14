@@ -36,7 +36,6 @@ namespace mash {
             }
         }
 
-        // cigany recursion
         while (!taskQueue.empty()) {
             Node& currentNode = taskQueue.back();
             taskQueue.pop_back();
@@ -193,6 +192,6 @@ namespace mash {
         this->edgeCount = other.edgeCount;
         this->hasRun = other.hasRun;
         
-        new(&this->dependenciesLeft) std::atomic_size_t(other.dependenciesLeft.load()); // gayest thing i've had to do today
+        new(&this->dependenciesLeft) std::atomic_size_t(other.dependenciesLeft.load());
     }
 }
